@@ -1,0 +1,119 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Step 3: Complete CDN + DRM Player</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.13.6/shaka-player.compiled.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #121212;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #video-container {
+            width: 800px;
+            background: #000;
+        }
+        video {
+            width: 100%;
+        }
+        #status {
+            margin-top: 15px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Step 3: Fully Encrypted Stream Playback</h2>
+    <div id="video-container">
+        <video id="video" controls autoplay muted></video>
+    </div>
+    <div id="status">Initializing setup...</div>
+
+<script>
+// ==================== PASTE YOUR DETAILS HERE ====================
+const MY_CDN_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpcmRldG8iLCJ3bXZlciI6Mywid21pZGZtdCI6ImFzY2lpIiwid21pZHR5cCI6MSwid21rZXl2ZXIiOjMsIndtdG1pZHZlciI6NCwid21pZGxlbiI6NTEyLCJ3bW9waWQiOjMyLCJ3bWlkIjoiYjBjMzg5ZTktNWE2Mi00MWY0LWE4MTEtYWU4MzhiOGI2NWI1IiwiaWF0IjoxNzM5NTEyNzE2LCJleHAiOjE4MDI2Mjc5MTZ9.hhmqp8VEP6C8QmzHVPSv7IH60PKg-Rs1XFeYpKgI4mE';
+const MY_DRM_TOKEN = 'YOUR_ACTUAL_DRM_TOKEN_HERE';
+const CONTENT_ID = '5099'; 
+
+const MY_MANIFEST_URL = 'https://l81.dp-stag.stgbpkastro.com/5099/linear/index.mpd';
+const LICENSE_SERVER_URL = `https://license.ctrp-stag.stgbpkastro.com/licenseServer/widevine/v1/astro/license?contentId=${CONTENT_ID}&ls_session=${MY_DRM_TOKEN}`;
+// =================================================================
+
+function updateStatus(msg, isError = false) {
+    const statusDiv = document.getElementById('status');
+    statusDiv.innerText = msg;
+    if (isError) statusDiv.style.color = '#ff4a4a';
+}
+
+async function initPlayer() {
+    shaka.polyfill.installAll();
+
+    const video = document.getElementById('video');
+    const player = new shaka.Player(video);
+
+    // Global listener to capture decryption/server handshake errors
+    player.addEventListener('error', (event) => {
+        console.error('Global Player Error:', event.detail);
+        updateStatus(`Playback Error: Code ${event.detail.code}. Check console.`, true);
+    });
+
+    // 1. Tell Shaka Player exactly where to find the DRM server to fix Error 6012
+    player.configure({
+        drm: {
+            servers: {
+                'com.widevine.alpha': LICENSE_SERVER_URL
+            },
+            advanced: {
+                'com.widevine.alpha': {
+                    'videoRobustness': 'SW_SECURE_CRYPTO',
+                    'audioRobustness': 'SW_SECURE_CRYPTO'
+                }
+            }
+        }
+    });
+
+    // 2. Intercept outgoing requests for tokens & headers
+    player.getNetworkingEngine().registerRequestFilter(function(type, request) {
+        
+        // Inject CDN Token into Manifests and Video/Audio Segments
+        if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST || 
+            type === shaka.net.NetworkingEngine.RequestType.SEGMENT) {
+            request.headers['authorization'] = `Bearer ${MY_CDN_TOKEN}`;
+        }
+
+        // Inject the required verification headers into the DRM License request
+        if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
+            console.log('[DRM] Sending secure license request challenge...');
+            request.headers['accept'] = '*/*';
+            request.headers['cache-control'] = 'no-cache';
+            request.headers['pragma'] = 'no-cache';
+            request.headers['origin'] = 'https://irdeto-test-content.s3.ap-southeast-2.amazonaws.com';
+            request.headers['referer'] = 'https://irdeto-test-content.s3.ap-southeast-2.amazonaws.com/';
+        }
+    });
+
+    try {
+        updateStatus('Connecting and loading stream configurations...');
+        await player.load(MY_MANIFEST_URL);
+        updateStatus('Success! Decrypted stream playing.');
+    } catch (error) {
+        console.error('Error during load:', error);
+        updateStatus(`Initialization failed. Error Code: ${error.code}`, true);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', initPlayer);
+</script>
+
+</body>
+</html>
