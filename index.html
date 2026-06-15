@@ -1,10 +1,8 @@
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Step 3: Complete CDN + DRM Player</title>
+    <title>Production DRM Stream Player</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.13.6/shaka-player.compiled.js"></script>
     <style>
         body {
@@ -33,26 +31,24 @@
 </head>
 <body>
 
-    <h2>Step 3: Fully Encrypted Stream Playback</h2>
+    <h2>DRM Authorized Stream</h2>
     <div id="video-container">
         <video id="video" controls autoplay muted></video>
     </div>
-    <div id="status">Initializing setup...</div>
+    <div id="status">Connecting to stream pipeline...</div>
 
 <script>
-// ==================== PASTE YOUR DETAILS HERE ====================
-const MY_CDN_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpcmRldG8iLCJ3bXZlciI6Mywid21pZGZtdCI6ImFzY2lpIiwid21pZHR5cCI6MSwid21rZXl2ZXIiOjMsIndtdG1pZHZlciI6NCwid21pZGxlbiI6NTEyLCJ3bW9waWQiOjMyLCJ3bWlkIjoiYjBjMzg5ZTktNWE2Mi00MWY0LWE4MTEtYWU4MzhiOGI2NWI1IiwiaWF0IjoxNzM5NTEyNzE2LCJleHAiOjE4MDI2Mjc5MTZ9.hhmqp8VEP6C8QmzHVPSv7IH60PKg-Rs1XFeYpKgI4mE';
-const MY_DRM_TOKEN = 'YOUR_ACTUAL_DRM_TOKEN_HERE';
+// ==================== CONFIGURATION ====================
+const CDN_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJpcmRldG8iLCJ3bXZlciI6Mywid21pZGZtdCI6ImFzY2lpIiwid21pZHR5cCI6MSwid21rZXl2ZXIiOjMsIndtdG1pZHZlciI6NCwid21pZGxlbiI6NTEyLCJ3bW9waWQiOjMyLCJ3bWlkIjoiYjBjMzg5ZTktNWE2Mi00MWY0LWE4MTEtYWU4MzhiOGI2NWI1IiwiaWF0IjoxNzM5NTEyNzE2LCJleHAiOjE4MDI2Mjc5MTZ9.hhmqp8VEP6C8QmzHVPSv7IH60PKg-Rs1XFeYpKgI4mE';
+const DRM_TOKEN = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjdmNGMxOTA3LTczYmQtNGE1Yy1iNDdkLTlkZWRlMmZkNDZiZCJ9.eyJzdWIiOiJpcmRldG8iLCJlbnQiOlt7ImVwaWQiOiJpcmRldG8tdGVzdC1lbnRpdGxlbWVudCIsImJpZCI6ImxpbmVhciJ9XSwiYWlkIjoiYXN0cm8iLCJpc3MiOiJpcmRldG8iLCJqdGkiOiI3dmR5MGAwcl0wLiw2PzZubm47NW49dX0yW3V4MmN4NSIsImlzZSI6dHJ1ZSwiaWF0IjoxNzgxNTQ1MzI4LCJleHAiOjE3ODU0MzMzMjh9.Mn5wkWLTswgfwrTHXI17JhqtK_u-soGDFWstQseGMCztU3O5HTn53_87n1F6AywTxaadBNTBV25vETDMqCa6mUp_M2TMXJkbpIHn2Cwral71s8P6U8i4ntT4xK2EV6ahLaOwVwM3oCR7s_mQaPRazDjSvml1n7p5q9swGCt5sp6NxRIZ0XHQZNi0eU3ja8lO0iyz7ZfWcKRhMkfNJQ-v2PRCXESs4yOejd4hRl9ywSsjJWa5R_YIbVI0inX9-rFZ_XS7mjmoZ9p_OVOn1KPwCWJZZEinBGPgMCeiz9x8PKdDlxAjwTCLvy0mhdv92udaCE-_8-ZGfvHRewpEHDUvJQ';
 const CONTENT_ID = '5099'; 
 
-const MY_MANIFEST_URL = 'https://l81.dp-stag.stgbpkastro.com/5099/linear/index.mpd';
-const LICENSE_SERVER_URL = `https://license.ctrp-stag.stgbpkastro.com/licenseServer/widevine/v1/astro/license?contentId=${CONTENT_ID}&ls_session=${MY_DRM_TOKEN}`;
-// =================================================================
+const MANIFEST_URL = 'https://l81.dp-stag.stgbpkastro.com/5099/linear/index.mpd';
+const LICENSE_SERVER_URL = `https://license.ctrp-stag.stgbpkastro.com/licenseServer/widevine/v1/astro/license?contentId=${CONTENT_ID}&ls_session=${DRM_TOKEN}`;
+// =======================================================
 
-function updateStatus(msg, isError = false) {
-    const statusDiv = document.getElementById('status');
-    statusDiv.innerText = msg;
-    if (isError) statusDiv.style.color = '#ff4a4a';
+function updateStatus(msg) {
+    document.getElementById('status').innerText = msg;
 }
 
 async function initPlayer() {
@@ -61,13 +57,13 @@ async function initPlayer() {
     const video = document.getElementById('video');
     const player = new shaka.Player(video);
 
-    // Global listener to capture decryption/server handshake errors
+    // Global Error Handlers
     player.addEventListener('error', (event) => {
-        console.error('Global Player Error:', event.detail);
-        updateStatus(`Playback Error: Code ${event.detail.code}. Check console.`, true);
+        console.error('Player error event:', event.detail);
+        updateStatus(`Playback Stopped: Code ${event.detail.code}`);
     });
 
-    // 1. Tell Shaka Player exactly where to find the DRM server to fix Error 6012
+    // Configure ClearKey ignoring and Widevine initialization properties
     player.configure({
         drm: {
             servers: {
@@ -79,36 +75,37 @@ async function initPlayer() {
                     'audioRobustness': 'SW_SECURE_CRYPTO'
                 }
             }
+        },
+        manifest: {
+            dash: {
+                keySystemsByPriority: ['com.widevine.alpha']
+            }
         }
     });
 
-    // 2. Intercept outgoing requests for tokens & headers
+    // Outbound Request Modifications
     player.getNetworkingEngine().registerRequestFilter(function(type, request) {
-        
-        // Inject CDN Token into Manifests and Video/Audio Segments
+        // Automatically inject CDN authorization token into manifest and segment tracks
         if (type === shaka.net.NetworkingEngine.RequestType.MANIFEST || 
             type === shaka.net.NetworkingEngine.RequestType.SEGMENT) {
-            request.headers['authorization'] = `Bearer ${MY_CDN_TOKEN}`;
+            request.headers['authorization'] = `Bearer ${CDN_TOKEN}`;
         }
 
-        // Inject the required verification headers into the DRM License request
+        // Apply fallback licensing parameters for the network engine
         if (type === shaka.net.NetworkingEngine.RequestType.LICENSE) {
-            console.log('[DRM] Sending secure license request challenge...');
             request.headers['accept'] = '*/*';
             request.headers['cache-control'] = 'no-cache';
             request.headers['pragma'] = 'no-cache';
-            request.headers['origin'] = 'https://irdeto-test-content.s3.ap-southeast-2.amazonaws.com';
-            request.headers['referer'] = 'https://irdeto-test-content.s3.ap-southeast-2.amazonaws.com/';
         }
     });
 
     try {
-        updateStatus('Connecting and loading stream configurations...');
-        await player.load(MY_MANIFEST_URL);
-        updateStatus('Success! Decrypted stream playing.');
+        updateStatus('Parsing authorized streams...');
+        await player.load(MANIFEST_URL);
+        updateStatus('Playing encrypted stream.');
     } catch (error) {
-        console.error('Error during load:', error);
-        updateStatus(`Initialization failed. Error Code: ${error.code}`, true);
+        console.error('Load process encountered an issue:', error);
+        updateStatus(`Initialization failed: Code ${error.code}`);
     }
 }
 
